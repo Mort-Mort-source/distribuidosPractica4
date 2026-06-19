@@ -1,0 +1,40 @@
+\babel@toc {spanish}{}\relax 
+\contentsline {section}{\numberline {1}Introducción}{3}{section.1}%
+\contentsline {subsection}{\numberline {1.1}Objetivos}{3}{subsection.1.1}%
+\contentsline {subsection}{\numberline {1.2}Justificación de la Arquitectura con Proxy}{3}{subsection.1.2}%
+\contentsline {section}{\numberline {2}Arquitectura del Sistema}{3}{section.2}%
+\contentsline {subsection}{\numberline {2.1}Componentes Principales}{3}{subsection.2.1}%
+\contentsline {subsection}{\numberline {2.2}Comunicación entre Componentes}{5}{subsection.2.2}%
+\contentsline {section}{\numberline {3}Protocolo de Comunicación}{5}{section.3}%
+\contentsline {subsection}{\numberline {3.1}Comandos entre Cliente y Proxy}{5}{subsection.3.1}%
+\contentsline {subsection}{\numberline {3.2}Respuestas del Servidor al Proxy}{5}{subsection.3.2}%
+\contentsline {subsection}{\numberline {3.3}Respuestas del Proxy al Cliente}{6}{subsection.3.3}%
+\contentsline {section}{\numberline {4}Manejo de Conexiones}{6}{section.4}%
+\contentsline {subsection}{\numberline {4.1}Conexiones del Proxy con Servidores}{6}{subsection.4.1}%
+\contentsline {subsection}{\numberline {4.2}Conexiones de Clientes al Proxy}{7}{subsection.4.2}%
+\contentsline {subsection}{\numberline {4.3}Identificación de Clientes}{7}{subsection.4.3}%
+\contentsline {subsection}{\numberline {4.4}Reenvío de Comandos del Cliente al Servidor}{8}{subsection.4.4}%
+\contentsline {section}{\numberline {5}Manejo de Descargas con Progreso}{8}{section.5}%
+\contentsline {subsection}{\numberline {5.1}Flujo de Descarga}{8}{subsection.5.1}%
+\contentsline {subsection}{\numberline {5.2}Recepción en el Cliente Python}{9}{subsection.5.2}%
+\contentsline {section}{\numberline {6}Sistema de Permisos y Control de Acceso}{10}{section.6}%
+\contentsline {subsection}{\numberline {6.1}Estructura de Datos}{10}{subsection.6.1}%
+\contentsline {subsection}{\numberline {6.2}Funciones de Gestión de Permisos}{10}{subsection.6.2}%
+\contentsline {subsection}{\numberline {6.3}Manejo de Permisos en el Proxy}{11}{subsection.6.3}%
+\contentsline {subsection}{\numberline {6.4}Interfaz de Administración de Permisos}{11}{subsection.6.4}%
+\contentsline {subsection}{\numberline {6.5}Lista de Clientes Conectados}{12}{subsection.6.5}%
+\contentsline {section}{\numberline {7}Diagramas de Flujo}{13}{section.7}%
+\contentsline {subsection}{\numberline {7.1}Diagrama de Flujo General}{13}{subsection.7.1}%
+\contentsline {subsection}{\numberline {7.2}Diagrama de Flujo - Conexión de Cliente}{14}{subsection.7.2}%
+\contentsline {subsection}{\numberline {7.3}Diagrama de Flujo - Manejo de Permisos}{15}{subsection.7.3}%
+\contentsline {subsection}{\numberline {7.4}Diagrama de Flujo - Descarga de Archivo}{16}{subsection.7.4}%
+\contentsline {section}{\numberline {8}Implementación de Hilos y Concurrencia}{16}{section.8}%
+\contentsline {subsection}{\numberline {8.1}Manejo de Múltiples Clientes}{16}{subsection.8.1}%
+\contentsline {subsection}{\numberline {8.2}Mutex para Protección de Datos}{17}{subsection.8.2}%
+\contentsline {section}{\numberline {9}Pruebas y Resultados}{17}{section.9}%
+\contentsline {subsection}{\numberline {9.1}Configuración de Pruebas}{17}{subsection.9.1}%
+\contentsline {subsection}{\numberline {9.2}Resultados Obtenidos}{18}{subsection.9.2}%
+\contentsline {subsection}{\numberline {9.3}Registros de Terminal}{18}{subsection.9.3}%
+\contentsline {section}{\numberline {10}Conclusión}{19}{section.10}%
+\contentsline {subsection}{\numberline {10.1}Logros Alcanzados}{19}{subsection.10.1}%
+\contentsline {subsection}{\numberline {10.2}Trabajo Futuro}{19}{subsection.10.2}%

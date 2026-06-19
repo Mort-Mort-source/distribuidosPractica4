@@ -1,0 +1,727 @@
+\documentclass[12pt]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[spanish]{babel}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{float}
+\usepackage{longtable}
+\usepackage{amsmath}
+
+\definecolor{codegreen}{rgb}{0,0.6,0}
+\definecolor{codegray}{rgb}{0.5,0.5,0.5}
+\definecolor{codeblue}{rgb}{0,0,0.95}
+\definecolor{backcolour}{rgb}{0.95,0.95,0.92}
+
+\lstdefinestyle{mystyle}{
+    backgroundcolor=\color{backcolour},   
+    commentstyle=\color{codegreen},
+    keywordstyle=\color{codeblue},
+    numberstyle=\tiny\color{codegray},
+    stringstyle=\color{codegreen},
+    basicstyle=\ttfamily\footnotesize,
+    breakatwhitespace=false,         
+    breaklines=true,                 
+    captionpos=b,                    
+    keepspaces=true,                 
+    numbers=left,                    
+    numbersep=5pt,                  
+    showspaces=false,                
+    showstringspaces=false,
+    showtabs=false,                  
+    tabsize=2
+}
+
+\lstset{style=mystyle}
+
+\title{\textbf{Sistema Multimedia Distribuido} \\ 
+\large con Proxy-Orquestador y Control de Acceso}
+\author{
+    Aaron Rodrigo Ramos Reyes \\
+    Ismael Valencia Reyes \\
+    Fabian Emiliano Castañeda Juvera
+}
+\date{\today}
+
+\begin{document}
+
+% --- Portada ---
+\begin{titlepage}
+    \centering
+    \includegraphics[width=0.3\textwidth]{imagenes/uam_logo.png}\\[1cm]
+    {\scshape\Large Universidad Autónoma Metropolitana \par}
+    \vspace{1cm}
+    {\huge\bfseries Sistema Multimedia Distribuido \par}
+    {\large con Proxy-Orquestador y Control de Acceso \par}
+    \vspace{0.5cm}
+    {\large Sistemas Distribuidos \par}
+    \vspace{2cm}
+    {\large\textbf{Autores:}\par}
+    Aaron Rodrigo Ramos Reyes \\
+    Ismael Valencia Reyes \\
+    Fabian Emiliano Castañeda Juvera
+    \vfill
+    {\large \today \par}
+\end{titlepage}
+
+% --- Resumen ---
+\begin{abstract}
+Este documento presenta el diseño e implementación de un sistema distribuido para la transferencia de archivos multimedia (videos, audios y PDFs) utilizando una arquitectura basada en un proxy-orquestador. El sistema está compuesto por tres servidores independientes (video, audio, PDF) implementados en C++, un proxy central en C++ que actúa como orquestador y controlador de acceso, un frontend de administración en Python para gestionar permisos, y clientes finales en Python que se conectan exclusivamente al proxy. Se incluyen características como configuración dinámica de IPs, barra de progreso en descargas, manejo de múltiples clientes simultáneos mediante hilos, control de acceso basado en permisos por cliente, y registro detallado de actividad en todas las terminales. Este reporte documenta la arquitectura completa, los protocolos de comunicación, el flujo de datos, el sistema de permisos y las mejoras implementadas.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+\section{Introducción}
+
+Los sistemas distribuidos permiten la ejecución de tareas en múltiples nodos interconectados, ofreciendo escalabilidad, tolerancia a fallos y flexibilidad. En este proyecto se implementa una plataforma para la distribución de archivos multimedia donde un proxy-orquestador actúa como punto central de control, gestionando el acceso y mediando entre los clientes y los servidores.
+
+\subsection{Objetivos}
+\begin{itemize}
+    \item Implementar tres servidores especializados (video, audio, PDF) en C++ con soporte multi-cliente.
+    \item Desarrollar un proxy-orquestador en C++ que actúe como intermediario y controlador de acceso.
+    \item Crear un frontend de administración en Python para gestionar permisos de clientes.
+    \item Implementar clientes finales en Python que se comuniquen exclusivamente con el proxy.
+    \item Establecer un sistema de permisos basado en identificación de clientes por IP y puerto.
+    \item Mostrar progreso de descarga mediante barra visual en el cliente.
+    \item Permitir configuración dinámica de IP y puerto para cada servidor.
+\end{itemize}
+
+\subsection{Justificación de la Arquitectura con Proxy}
+La inclusión de un proxy-orquestador ofrece múltiples ventajas:
+\begin{itemize}
+    \item \textbf{Desacoplamiento}: Clientes y servidores no se conocen directamente.
+    \item \textbf{Control centralizado}: Los permisos y la autenticación se gestionan en un solo punto.
+    \item \textbf{Seguridad}: Los servidores no están expuestos directamente a los clientes.
+    \item \textbf{Escalabilidad}: Se pueden añadir más servidores sin modificar los clientes.
+    \item \textbf{Monitoreo}: El proxy registra todas las conexiones y transferencias.
+\end{itemize}
+
+\section{Arquitectura del Sistema}
+
+\subsection{Componentes Principales}
+
+La arquitectura se compone de seis elementos principales:
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\textwidth]{imagenes/diagrama_arquitectura.png}
+\caption{Arquitectura general del sistema con proxy-orquestador}
+\label{fig:arquitectura}
+\end{figure}
+
+\begin{longtable}{|p{3cm}|p{4cm}|p{6cm}|}
+\hline
+\textbf{Componente} & \textbf{Lenguaje} & \textbf{Función} \\
+\hline
+Servidor de Video & C++ & Puerto 65433, sirve archivos desde \texttt{videos/} \\
+Servidor de Audio & C++ & Puerto 65434, sirve archivos desde \texttt{audios/} \\
+Servidor de PDF & C++ & Puerto 65435, sirve archivos desde \texttt{pdfs/} \\
+Proxy Backend & C++ & Orquestador central, puerto 65436, gestiona conexiones y permisos \\
+Frontend del Proxy & Python & Administración de permisos, lista de clientes conectados \\
+Cliente Final & Python & Interfaz de usuario para listar y descargar archivos \\
+\hline
+\caption{Componentes del sistema distribuido}
+\end{longtable}
+
+\subsection{Comunicación entre Componentes}
+
+\begin{itemize}
+    \item \textbf{Servidores $\leftrightarrow$ Proxy}: Conexión TCP remota. El proxy se conecta a cada servidor usando IP y puerto configurables.
+    \item \textbf{Proxy $\leftrightarrow$ Clientes Finales}: Conexión TCP remota. Los clientes se conectan al proxy (no a los servidores).
+    \item \textbf{Proxy $\leftrightarrow$ Frontend del Proxy}: Conexión TCP local o remota. El frontend envía comandos de administración.
+    \item \textbf{Todas las conexiones}: Utilizan sockets TCP con buffers de 8192 bytes.
+\end{itemize}
+
+\section{Protocolo de Comunicación}
+
+\subsection{Comandos entre Cliente y Proxy}
+
+\begin{longtable}{|p{4cm}|p{4cm}|p{7cm}|}
+\hline
+\textbf{Comando} & \textbf{Origen} & \textbf{Descripción} \\
+\hline
+\texttt{CONNECT video IP PUERTO} & Frontend Proxy & Conecta el proxy a un servidor (no usado actualmente) \\
+\texttt{LIST tipo} & Cliente Final & Solicita lista de archivos del servidor \texttt{tipo} \\
+\texttt{DOWNLOAD tipo archivo} & Cliente Final & Solicita descarga de \texttt{archivo} del servidor \texttt{tipo} \\
+\texttt{ADMIN\_GRANT id tipo} & Frontend Proxy & Otorga permiso \texttt{tipo} al cliente \texttt{id} \\
+\texttt{ADMIN\_REVOKE id tipo} & Frontend Proxy & Revoca permiso \texttt{tipo} al cliente \texttt{id} \\
+\texttt{ADMIN\_LIST\_CLIENTS} & Frontend Proxy & Solicita lista de clientes conectados con sus permisos \\
+\hline
+\caption{Comandos del protocolo de comunicación}
+\end{longtable}
+
+\subsection{Respuestas del Servidor al Proxy}
+
+\begin{longtable}{|p{5cm}|p{10cm}|}
+\hline
+\textbf{Respuesta} & \textbf{Formato} \\
+\hline
+Lista de archivos & \texttt{archivo1.mp4\textbackslash n archivo2.mp4\textbackslash n ...} \\
+Tamaño del archivo & \texttt{SIZE 12345\textbackslash n} \\
+Datos del archivo & \texttt{<datos binarios>} \\
+Error & \texttt{ERROR: mensaje\textbackslash n} \\
+\hline
+\caption{Respuestas del servidor}
+\end{longtable}
+
+\subsection{Respuestas del Proxy al Cliente}
+
+\begin{longtable}{|p{6cm}|p{9cm}|}
+\hline
+\textbf{Respuesta} & \textbf{Formato} \\
+\hline
+OK & \texttt{OK Permiso otorgado\textbackslash n} \\
+ERROR & \texttt{ERROR: Permiso denegado para video\textbackslash n} \\
+SIZE & \texttt{SIZE 12345\textbackslash n} \\
+PROGRESS & \texttt{PROGRESS 50\textbackslash n} (en versiones anteriores) \\
+DOWNLOAD\_COMPLETE & \texttt{DOWNLOAD\_COMPLETE\textbackslash n} \\
+Lista de clientes & \texttt{cliente-127.0.0.1-12345 (final) - Permisos: video audio\textbackslash n} \\
+\hline
+\caption{Respuestas del proxy}
+\end{longtable}
+
+\section{Manejo de Conexiones}
+
+\subsection{Conexiones del Proxy con Servidores}
+
+Cuando el proxy se inicia, establece conexiones con los servidores especificados en la línea de comandos:
+
+\begin{lstlisting}[language=C++, caption=Conexión del proxy a servidores]
+bool conectar_servidor(const std::string& tipo, const std::string& ip, int puerto) {
+    std::lock_guard<std::mutex> lock(mutex_servidores);
+    // Crear socket
+    int sock = socket(AF_INET, SOCK_STREAM, 0);
+    // Configurar direccion del servidor
+    struct sockaddr_in addr;
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(puerto);
+    inet_pton(AF_INET, ip.c_str(), &addr.sin_addr);
+    // Conectar
+    if (connect(sock, (struct sockaddr*)&addr, sizeof(addr)) < 0) {
+        close(sock);
+        return false;
+    }
+    // Guardar conexion
+    servidores[tipo].socket_fd = sock;
+    servidores[tipo].conectado = true;
+    return true;
+}
+\end{lstlisting}
+
+\textbf{Explicación:}
+\begin{enumerate}
+    \item Se crea un socket TCP.
+    \item Se configura la dirección IP y puerto del servidor.
+    \item Se establece la conexión mediante \texttt{connect()}.
+    \item Si la conexión es exitosa, se guarda el socket en el mapa \texttt{servidores}.
+    \item Todo el proceso está protegido con un mutex para evitar condiciones de carrera.
+\end{enumerate}
+
+\subsection{Conexiones de Clientes al Proxy}
+
+El proxy acepta conexiones de clientes (tanto frontend de administración como clientes finales) en el puerto 65436:
+
+\begin{lstlisting}[language=C++, caption=Aceptación de clientes en el proxy]
+while (true) {
+    client_fd = accept(server_fd, (struct sockaddr*)&address, &addrlen);
+    std::thread(atender_cliente, client_fd).detach();
+}
+\end{lstlisting}
+
+\textbf{Explicación:}
+\begin{enumerate}
+    \item El proxy escucha en el puerto 65436 usando \texttt{listen()}.
+    \item Cuando un cliente se conecta, \texttt{accept()} devuelve un nuevo socket.
+    \item Se crea un hilo (\texttt{std::thread}) para atender a ese cliente de forma independiente.
+    \item El hilo se ejecuta en segundo plano con \texttt{detach()}.
+\end{enumerate}
+
+\subsection{Identificación de Clientes}
+
+Cada cliente se identifica de forma única mediante su IP y puerto de origen:
+
+\begin{lstlisting}[language=C++, caption=Identificación de clientes]
+struct sockaddr_in addr;
+socklen_t addr_len = sizeof(addr);
+getpeername(cliente_fd, (struct sockaddr*)&addr, &addr_len);
+std::string cliente_ip = inet_ntoa(addr.sin_addr);
+int cliente_puerto = ntohs(addr.sin_port);
+std::string cliente_id = "cliente-" + cliente_ip + "-" + std::to_string(cliente_puerto);
+\end{lstlisting}
+
+\textbf{Explicación:}
+\begin{enumerate}
+    \item \texttt{getpeername()} obtiene la dirección del cliente conectado.
+    \item Se extrae la IP y el puerto.
+    \item Se genera un ID único como: \texttt{cliente-192.168.1.10-54321}.
+    \item Este ID se usa para gestionar permisos y mostrar en logs.
+\end{enumerate}
+
+\subsection{Reenvío de Comandos del Cliente al Servidor}
+
+Cuando un cliente final envía un comando, el proxy lo reenvía al servidor correspondiente:
+
+\begin{lstlisting}[language=C++, caption=Reenvío de comandos]
+std::string enviar_a_servidor(const std::string& tipo, const std::string& cmd) {
+    std::lock_guard<std::mutex> lock(mutex_servidores);
+    if (!servidores[tipo].conectado) return "ERROR: Servidor no conectado";
+    send(servidores[tipo].socket_fd, cmd.c_str(), cmd.size(), 0);
+    // Recibir respuesta del servidor
+    char buffer[BUFFER_SIZE];
+    std::string respuesta;
+    while (true) {
+        int bytes = recv(servidores[tipo].socket_fd, buffer, BUFFER_SIZE - 1, 0);
+        if (bytes <= 0) break;
+        respuesta += buffer;
+        if (respuesta.find('\n') != std::string::npos) break;
+    }
+    return respuesta;
+}
+\end{lstlisting}
+
+\textbf{Explicación:}
+\begin{enumerate}
+    \item Se verifica que el servidor esté conectado.
+    \item Se envía el comando usando \texttt{send()}.
+    \item Se espera respuesta hasta encontrar un salto de línea \texttt{\textbackslash n}.
+    \item La respuesta se devuelve al cliente.
+\end{enumerate}
+
+\section{Manejo de Descargas con Progreso}
+
+\subsection{Flujo de Descarga}
+
+El proxy maneja la descarga de archivos de forma secuencial:
+
+\begin{lstlisting}[language=C++, caption=Manejo de descarga en el proxy]
+void manejar_descarga(int cliente_fd, const std::string& cliente_id,
+                      const std::string& tipo, const std::string& filename) {
+    // 1. Verificar permiso
+    if (!tiene_permiso(cliente_id, tipo)) {
+        send(cliente_fd, "ERROR: Permiso denegado", ...);
+        return;
+    }
+    
+    // 2. Enviar DOWNLOAD al servidor
+    std::string cmd = "DOWNLOAD " + filename + "\n";
+    send(servidores[tipo].socket_fd, cmd.c_str(), cmd.size(), 0);
+    
+    // 3. Recibir SIZE del servidor
+    recv(servidores[tipo].socket_fd, buffer, BUFFER_SIZE, 0);
+    send(cliente_fd, buffer, bytes, 0);  // Reenviar SIZE al cliente
+    
+    // 4. Recibir y reenviar el archivo en bloques
+    size_t total_size = stoull(respuesta.substr(5));
+    size_t recibidos = 0;
+    while (recibidos < total_size) {
+        int chunk = recv(servidores[tipo].socket_fd, buffer, BUFFER_SIZE, 0);
+        send(cliente_fd, buffer, chunk, 0);
+        recibidos += chunk;
+    }
+    
+    // 5. Enviar confirmacion de completado
+    send(cliente_fd, "DOWNLOAD_COMPLETE\n", 19, 0);
+}
+\end{lstlisting}
+
+\textbf{Explicación del flujo:}
+\begin{enumerate}
+    \item Se verifica que el cliente tenga permiso para descargar del tipo solicitado.
+    \item Se envía el comando \texttt{DOWNLOAD} al servidor correspondiente.
+    \item El servidor responde con el tamaño del archivo (\texttt{SIZE}).
+    \item El proxy reenvía el \texttt{SIZE} al cliente para que se prepare.
+    \item El proxy recibe el archivo en bloques de 8192 bytes y los reenvía al cliente.
+    \item Al finalizar, envía \texttt{DOWNLOAD\_COMPLETE} al cliente.
+\end{enumerate}
+
+\subsection{Recepción en el Cliente Python}
+
+El cliente final maneja la recepción de datos binarios y la actualización de la barra de progreso:
+
+\begin{lstlisting}[language=Python, caption=Manejo de descarga en el cliente]
+def receive_messages(self):
+    while True:
+        data = self.socket.recv(4096)
+        if self.downloading:
+            # Modo descarga: datos binarios
+            self.download_buffer += data
+            self.downloaded_bytes += len(data)
+            
+            # Escribir al archivo
+            write_size = min(len(self.download_buffer), 
+                           self.total_size - self.downloaded_bytes)
+            self.download_file_handle.write(self.download_buffer[:write_size])
+            self.download_buffer = self.download_buffer[write_size:]
+            
+            # Actualizar progreso
+            progress = int((self.downloaded_bytes * 100) / self.total_size)
+            self.progress_var.set(progress)
+            self.progress_label.config(text=f"Descargando... {progress}%")
+            
+            # Verificar si se completo la descarga
+            if self.downloaded_bytes >= self.total_size:
+                self.download_file_handle.close()
+                self.downloading = False
+                self.progress_label.config(text="Descarga completada")
+        else:
+            # Modo normal: decodificar como texto
+            text = data.decode('utf-8', errors='ignore')
+            # Procesar lineas de texto...
+\end{lstlisting}
+
+\textbf{Explicación del manejo en Python:}
+\begin{enumerate}
+    \item El cliente distingue entre dos modos: descarga (binario) y normal (texto).
+    \item Durante la descarga, acumula datos binarios y los escribe en el archivo.
+    \item Calcula el progreso y actualiza la barra cada 2\%.
+    \item Cuando completa la descarga, cierra el archivo y vuelve al modo normal.
+    \item Esto permite que después de descargar se puedan seguir procesando comandos.
+\end{enumerate}
+
+\section{Sistema de Permisos y Control de Acceso}
+
+\subsection{Estructura de Datos}
+
+Los permisos se almacenan en un mapa que asocia cada cliente ID con un conjunto de tipos permitidos:
+
+\begin{lstlisting}[language=C++, caption=Estructura de permisos]
+std::map<std::string, std::set<std::string>> permisos;
+// Ejemplo: permisos["cliente-192.168.1.10-54321"] = {"video", "pdf"}
+\end{lstlisting}
+
+\subsection{Funciones de Gestión de Permisos}
+
+\begin{lstlisting}[language=C++, caption=Funciones de permisos]
+// Otorgar permiso
+void otorgar_permiso(const std::string& cliente_id, const std::string& tipo) {
+    std::lock_guard<std::mutex> lock(mutex_permisos);
+    permisos[cliente_id].insert(tipo);
+    std::cout << "[Proxy] Permiso otorgado a " << cliente_id << " para " << tipo << std::endl;
+}
+
+// Revocar permiso
+void revocar_permiso(const std::string& cliente_id, const std::string& tipo) {
+    std::lock_guard<std::mutex> lock(mutex_permisos);
+    auto it = permisos.find(cliente_id);
+    if (it != permisos.end()) {
+        it->second.erase(tipo);
+        if (it->second.empty()) permisos.erase(it);
+        std::cout << "[Proxy] Permiso revocado a " << cliente_id << " para " << tipo << std::endl;
+    }
+}
+
+// Verificar permiso
+bool tiene_permiso(const std::string& cliente_id, const std::string& tipo) {
+    std::lock_guard<std::mutex> lock(mutex_permisos);
+    auto it = permisos.find(cliente_id);
+    if (it == permisos.end()) return false;
+    return it->second.find(tipo) != it->second.end();
+}
+\end{lstlisting}
+
+\subsection{Manejo de Permisos en el Proxy}
+
+Cuando un cliente solicita una descarga, el proxy verifica los permisos antes de reenviar la solicitud:
+
+\begin{lstlisting}[language=C++, caption=Verificación de permisos]
+void manejar_descarga(int cliente_fd, const std::string& cliente_id,
+                      const std::string& tipo, const std::string& filename) {
+    // Verificar permiso
+    if (!tiene_permiso(cliente_id, tipo)) {
+        std::string error = "ERROR: Permiso denegado para " + tipo + "\n";
+        send(cliente_fd, error.c_str(), error.size(), 0);
+        std::cout << "[Proxy] Cliente final " << cliente_id 
+                  << " intento descargar de " << tipo << " sin permiso" << std::endl;
+        return;
+    }
+    // ... continuar con la descarga
+}
+\end{lstlisting}
+
+\subsection{Interfaz de Administración de Permisos}
+
+El frontend del proxy permite gestionar permisos mediante una interfaz gráfica:
+
+\begin{itemize}
+    \item Muestra lista de clientes conectados con sus permisos actuales.
+    \item Permite seleccionar un cliente haciendo clic en la lista.
+    \item Botones toggle para VIDEO, AUDIO y PDF que otorgan/revocan permisos.
+    \item El estado de cada boton se refleja visualmente (verde con si tiene permiso).
+\end{itemize}
+
+\begin{lstlisting}[language=Python, caption=Manejo de permisos desde el frontend]
+def toggle_permiso(self, tipo):
+    selection = self.client_listbox.curselection()
+    if not selection:
+        messagebox.showwarning("Aviso", "Seleccione un cliente primero")
+        return
+    cliente_id = self.client_listbox.get(selection[0]).split(" ")[0]
+    
+    permisos_actuales = self.clientes[cliente_id]["permisos"]
+    if tipo in permisos_actuales:
+        self.send_command(f"ADMIN_REVOKE {cliente_id} {tipo}")
+    else:
+        self.send_command(f"ADMIN_GRANT {cliente_id} {tipo}")
+\end{lstlisting}
+
+\subsection{Lista de Clientes Conectados}
+
+El proxy mantiene una lista de clientes conectados y la envía al frontend cuando se solicita:
+
+\begin{lstlisting}[language=C++, caption=Obtención de lista de clientes]
+std::string obtener_lista_clientes() {
+    std::lock_guard<std::mutex> lock_clientes(mutex_clientes);
+    std::lock_guard<std::mutex> lock_permisos(mutex_permisos);
+    std::string respuesta;
+    for (const auto& par : clientes_conectados) {
+        const std::string& id = par.first;
+        const std::string& tipo_cliente = par.second; // "proxy" o "final"
+        respuesta += id + " (" + tipo_cliente + ") - Permisos: ";
+        auto it_perm = permisos.find(id);
+        if (it_perm != permisos.end()) {
+            for (const auto& tipo : it_perm->second) {
+                respuesta += tipo + " ";
+            }
+        } else {
+            respuesta += "ninguno";
+        }
+        respuesta += "\n";
+    }
+    return respuesta;
+}
+\end{lstlisting}
+
+\section{Diagramas de Flujo}
+
+\subsection{Diagrama de Flujo General}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.35\textwidth]{imagenes/diagrama_flujo_general.png}
+\caption{Diagrama de flujo general del sistema}
+\label{fig:flujo_general}
+\end{figure}
+
+El diagrama muestra el flujo completo desde que un cliente solicita una descarga hasta que recibe el archivo.
+
+\subsection{Diagrama de Flujo - Conexión de Cliente}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.35\textwidth]{imagenes/diagrama_flujo_conexion.png}
+\caption{Diagrama de flujo del proceso de conexión de un cliente}
+\label{fig:flujo_conexion}
+\end{figure}
+
+Este diagrama detalla el proceso de autenticación e identificación de un cliente al conectarse al proxy.
+
+\subsection{Diagrama de Flujo - Manejo de Permisos}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.35\textwidth]{imagenes/diagrama_flujo_permisos.png}
+\caption{Diagrama de flujo del sistema de permisos}
+\label{fig:flujo_permisos}
+\end{figure}
+
+El diagrama muestra cómo se otorgan, revocan y verifican los permisos en el sistema.
+
+\subsection{Diagrama de Flujo - Descarga de Archivo}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.35\textwidth]{imagenes/diagrama_flujo_descarga.png}
+\caption{Diagrama de flujo del proceso de descarga de un archivo}
+\label{fig:flujo_descarga}
+\end{figure}
+
+Este diagrama detalla el flujo completo de una descarga, desde la solicitud hasta el almacenamiento del archivo.
+
+\section{Implementación de Hilos y Concurrencia}
+
+\subsection{Manejo de Múltiples Clientes}
+
+El proxy utiliza hilos para manejar múltiples clientes simultáneamente:
+
+\begin{lstlisting}[language=C++, caption=Manejo de hilos en el proxy]
+void atender_cliente(int cliente_fd) {
+    // ... logica para atender a un cliente especifico
+}
+
+int main() {
+    // ... configuracion del socket
+    while (true) {
+        client_fd = accept(server_fd, (struct sockaddr*)&address, &addrlen);
+        std::thread(atender_cliente, client_fd).detach();
+    }
+}
+\end{lstlisting}
+
+\textbf{Explicación:}
+\begin{enumerate}
+    \item Cada cliente que se conecta genera un nuevo hilo.
+    \item El hilo se ejecuta de forma independiente usando \texttt{detach()}.
+    \item Esto permite que múltiples clientes descarguen simultáneamente.
+    \item Los mutex protegen las estructuras compartidas.
+\end{enumerate}
+
+\subsection{Mutex para Protección de Datos}
+
+\begin{lstlisting}[language=C++, caption=Mutex en el proxy]
+std::mutex mutex_permisos;
+std::mutex mutex_servidores;
+std::mutex mutex_clientes;
+
+// Uso del mutex para proteger permisos
+void otorgar_permiso(const std::string& cliente_id, const std::string& tipo) {
+    std::lock_guard<std::mutex> lock(mutex_permisos);
+    permisos[cliente_id].insert(tipo);
+}
+\end{lstlisting}
+
+\textbf{Explicación:}
+\begin{enumerate}
+    \item \texttt{std::lock\_guard} asegura que el mutex se libere automáticamente.
+    \item Esto previene condiciones de carrera cuando múltiples hilos acceden a datos compartidos.
+    \item Se usan mutex separados para diferentes estructuras para mayor eficiencia.
+\end{enumerate}
+
+\section{Pruebas y Resultados}
+
+\subsection{Configuración de Pruebas}
+
+Se realizaron pruebas en una red local con la siguiente configuración:
+
+\begin{itemize}
+    \item \textbf{Servidor}: IP \texttt{192.168.100.178}, ejecutando los tres servidores.
+    \item \textbf{Proxy}: IP \texttt{192.168.100.178}, ejecutando el proxy backend.
+    \item \textbf{Frontend del Proxy}: IP \texttt{192.168.100.50}, ejecutando la administración.
+    \item \textbf{Clientes Finales}: Múltiples clientes desde diferentes máquinas.
+    \item \textbf{Archivos de prueba}: \texttt{video1.mp4} (45 MB), \texttt{cancion.mp3} (8 MB), \texttt{manual.pdf} (2 MB), \texttt{eduardo.mp4} (196 MB).
+\end{itemize}
+
+\subsection{Resultados Obtenidos}
+
+\begin{longtable}{|p{4cm}|p{4cm}|p{5cm}|}
+\hline
+\textbf{Prueba} & \textbf{Resultado} & \textbf{Observaciones} \\
+\hline
+Conexión de clientes &  Exitosa & El proxy identifica cada cliente por IP:puerto \\
+Lista de archivos & Exitosa & El proxy reenvía correctamente la lista del servidor \\
+Otorgar permisos & Exitosa & Los permisos se reflejan instantáneamente \\
+Descarga con permiso & Exitosa & Barra de progreso avanza, archivo se guarda \\
+Descarga sin permiso & Exitosa & Error "Permiso denegado", log en proxy \\
+Múltiples descargas simultáneas & Exitosa & 3 clientes descargando al mismo tiempo \\
+Descarga de archivo grande (196 MB) & Exitosa & 910 ms de tiempo de transferencia \\
+Cambio entre servidores & Exitosa & El cliente puede cambiar entre video/audio/pdf \\
+Frontend del proxy & Exitosa & Muestra lista actualizada de clientes \\
+\hline
+\caption{Resultados de las pruebas del sistema}
+\end{longtable}
+
+\subsection{Registros de Terminal}
+
+\textbf{Terminal del Proxy:}
+\begin{verbatim}
+[Proxy] Conectado a servidor video en 192.168.100.178:65433
+[Proxy] Conectado a servidor audio en 192.168.100.178:65434
+[Proxy] Conectado a servidor pdf en 192.168.100.178:65435
+[Proxy] Cliente proxy conectado: cliente-127.0.0.1-44450
+[Proxy] Cliente final conectado: cliente-127.0.0.1-34598
+[Proxy] Permiso otorgado a cliente-127.0.0.1-34598 para pdf
+[Proxy] Permiso otorgado a cliente-127.0.0.1-34598 para video
+[Proxy] Descargando main.pdf (871107 bytes) para cliente-127.0.0.1-34598
+[Proxy] Descarga completada: main.pdf (871107 bytes en 0 ms)
+\end{verbatim}
+
+\textbf{Terminal del Servidor:}
+\begin{verbatim}
+[Servidor videos/] Cliente conectado desde 192.168.100.178:60316
+[Servidor videos/] Enviando: eduardo.mp4 (205974605 bytes) a 192.168.100.178:60316
+[Servidor videos/] Enviado: eduardo.mp4 (205974605 bytes) a 192.168.100.178:60316
+\end{verbatim}
+
+\section{Conclusión}
+
+Se implementó exitosamente un sistema distribuido completo con tres servidores multimedia, un proxy-orquestador en C++ que gestiona el control de acceso y media entre clientes y servidores, un frontend de administración en Python para la gestión de permisos, y clientes finales en Python con interfaz gráfica y barra de progreso.
+
+\subsection{Logros Alcanzados}
+\begin{itemize}
+    \item  Sistema completo con proxy-orquestador funcionando.
+    \item  Control de acceso centralizado con permisos por cliente.
+    \item  Configuración dinámica de IPs y puertos.
+    \item  Múltiples clientes simultáneos con hilos.
+    \item  Barra de progreso en descargas.
+    \item Registro detallado en todas las terminales.
+    \item  Interfaz de administración intuitiva con selección de clientes.
+    \item Desacoplamiento completo entre clientes y servidores.
+\end{itemize}
+
+\subsection{Trabajo Futuro}
+\begin{itemize}
+    \item Persistencia de permisos en archivo para reinicios del proxy.
+    \item Autenticación por usuario/contraseña.
+    \item Cifrado de comunicaciones (TLS/SSL).
+    \item Reanudación de descargas interrumpidas.
+    \item Balanceo de carga entre múltiples servidores del mismo tipo.
+    \item Interfaz web para administración.
+\end{itemize}
+
+\section*{Anexos}
+
+\subsection*{A. Estructura de Archivos}
+
+\begin{verbatim}
+distribuidosPractica4/
+|-- servidor_multimedia.cpp      # Servidor genérico (C++)
+|-- proxy_backend.cpp            # Proxy-orquestador (C++)
+|-- proxy_frontend.py            # Frontend de administración (Python)
+|-- cliente_frontend.py          # Cliente final (Python)
+|-- videos/                      # Directorio para videos (en servidor)
+|-- audios/                      # Directorio para audios
+|-- pdfs/                        # Directorio para PDFs
+`-- descargas/                   # Directorio de descargas (cliente)
+\end{verbatim}
+
+\subsection*{B. Comandos para Compilación y Ejecución}
+
+\begin{lstlisting}[language=bash, caption=Comandos de compilación]
+# Compilar servidor
+g++ -std=c++17 -pthread servidor_multimedia.cpp -o servidor
+
+# Compilar proxy
+g++ -std=c++17 -pthread proxy_backend.cpp -o proxy_backend
+
+# Ejecutar servidores
+./servidor 65433 videos/ &
+./servidor 65434 audios/ &
+./servidor 65435 pdfs/ &
+
+# Ejecutar proxy
+./proxy_backend video 192.168.100.178 65433 audio 192.168.100.178 65434 pdf 192.168.100.178 65435
+
+# Ejecutar frontend del proxy
+python3 proxy_frontend.py
+
+# Ejecutar cliente final
+python3 cliente_frontend.py
+\end{lstlisting}
+
+\subsection*{C. Resumen de Puertos}
+
+\begin{longtable}{|p{3cm}|p{3cm}|p{4cm}|p{3cm}|}
+\hline
+\textbf{Servicio} & \textbf{Puerto} & \textbf{Protocolo} & \textbf{Descripción} \\
+\hline
+Servidor de Video & 65433 & TCP & Sirve archivos de video \\
+Servidor de Audio & 65434 & TCP & Sirve archivos de audio \\
+Servidor de PDF & 65435 & TCP & Sirve archivos PDF \\
+Proxy Backend & 65436 & TCP & Escucha clientes y administración \\
+\hline
+\caption{Puertos utilizados en el sistema}
+\end{longtable}
+
+\end{document}
